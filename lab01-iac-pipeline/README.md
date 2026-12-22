@@ -19,7 +19,7 @@
 
 ## 前置準備
 
-- Terraform >= 1.5
+- Terraform 1.17 以上、2.0 以下（`~> 1.17`）
 - gcloud CLI，並已登入：
 
   ```bash
@@ -53,14 +53,29 @@ lab01-iac-pipeline/
 ├── main.tf                   # 主要資源：API、SA、IAM
 ├── outputs.tf                # 輸出結果
 ├── terraform.tfvars.example  # 變數範本（可 commit）
-└── terraform.tfvars          # 實際變數值（已 gitignore，不 commit）
+├── terraform.tfvars          # 實際變數值（已 gitignore，不 commit）
+├── .terraform.lock.hcl       # terraform init 產生，鎖定 provider 版本（已 gitignore，不 commit）
+└── .terraform/               # terraform init 下載的 provider（已 gitignore，不 commit）
 ```
+
+> 本 Lab 不 commit `.terraform.lock.hcl`，每次 `terraform init` 會在 `versions.tf` 的版本範圍內
+> 重新挑選 provider 版本，所以不同時間 init 可能拿到不同的 8.x 版本。
 
 ## 實作步驟
 
 ### Step 1 — Provider 設定 (`versions.tf`)
 
 宣告 Terraform 與 `hashicorp/google` provider 版本，並設定 project / region。
+
+| 設定 | 值 | 說明 |
+|------|-----|------|
+| `required_version` | `~> 1.17` | Terraform 1.17 以上、2.0 以下，避免 major 版本的 breaking change |
+| google provider `version` | `~> 8.0` | 8.x 皆可、不會升到 9.0 |
+| provider `project` / `region` | `var.project_id` / `var.region` | 資源預設使用的 project / region（變數在 Step 2 宣告） |
+
+> **State 存放位置**：本 Lab 先用本機 state（`terraform.tfstate`，已 gitignore）。
+> 之後要讓 pipeline（如 Cloud Build）執行 Terraform 時，state 必須改放 GCS，
+> 在 `versions.tf` 的 `terraform {}` 區塊加上 `backend "gcs"`，並用 `terraform init -migrate-state` 搬移現有 state。
 
 ### Step 2 — 變數 (`variables.tf`, `terraform.tfvars`)
 

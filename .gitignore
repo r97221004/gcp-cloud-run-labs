@@ -6,6 +6,7 @@ crash.log
 *.tfvars
 !*.tfvars.example
 .terraform.tfstate.lock.info
+.terraform.lock.hcl
 
 # Lab verification marker
 .pt_enabled_by_lab
