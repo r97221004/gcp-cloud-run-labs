@@ -79,13 +79,15 @@ lab01-iac-pipeline/
 
 ### Step 2 — 變數 (`variables.tf`, `terraform.tfvars`)
 
-| 變數 | 說明 | 預設值 |
-|------|------|--------|
-| `project_id` | dev 環境的 GCP project ID | （必填） |
-| `region` | 預設 region | `asia-east1` |
-| `env` | 環境名稱 | `dev` |
-| `apis` | 要啟用的 API 清單 | 上面四個 |
-| `invoker_user_email` | 可呼叫 Cloud Run 的個人帳號 | （必填） |
+| 變數 | 說明 | 預設值 | 驗證規則 |
+|------|------|--------|----------|
+| `project_id` | dev 環境的 GCP project ID | （必填） | 6–30 字元，小寫字母／數字／連字號，字母開頭、不以連字號結尾 |
+| `region` | 預設 region | `asia-east1` | 格式需像 GCP region，如 `asia-east1`（寬鬆檢查，不驗證 region 是否真的存在） |
+| `env` | 環境名稱，用於資源命名 | `dev` | 1–17 個小寫字母或數字，字母開頭（SA ID 上限 30 字元，扣掉 `cloud-run-` 與 `-sa`） |
+| `apis` | 要啟用的 API 清單 | 上面四個 | 不可為空、不可重複，每項需以 `.googleapis.com` 結尾 |
+| `invoker_user_email` | 可呼叫 Cloud Run 的個人帳號 | （必填） | email 格式，不含 `user:` 前綴，不可是 SA email（`*.gserviceaccount.com`） |
+
+> 變數加了 `validation`，填錯時 `terraform plan` 就會擋下，不必等到呼叫 GCP API 才失敗。
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars
