@@ -204,7 +204,9 @@ echo "預期：$(echo $APIS | wc -w) 個"
 gcloud services list --enabled --project "$PROJECT_ID" \
   --filter="config.name:(${APIS})" --format="value(config.name)"
 
-# b. Service account 是否存在且為啟用狀態（disabled 應為 False）
+# b. Service account 是否存在且為啟用狀態
+#    DISABLED 欄位「空白」代表啟用：SA 啟用時 API 不會回傳 disabled 欄位，所以不會顯示 False；
+#    停用時才會顯示 True
 gcloud iam service-accounts describe "$SA_EMAIL" --project "$PROJECT_ID" \
   --format="table(email, disabled)"
 
@@ -259,6 +261,12 @@ curl -s -o /dev/null -w "%{http_code}\n" \
   -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$URL"
 ```
 
+> **服務 URL 有兩種格式，都指向同一個服務**：
+> `gcloud run deploy` 印出的是 `https://hello-test-<PROJECT_NUMBER>.<REGION>.run.app`，
+> `describe` 的 `status.url` 則是 `https://hello-test-<hash>-<區域代碼>.a.run.app`。
+> `<hash>` 不是隨機的，同一個 project 每次部署都一樣；本 Lab 實測 asia-east1 的區域代碼是 `-de`。
+> 用哪一個測都可以，結果相同。
+
 **Console**
 
 | 路徑 | 確認重點 |
@@ -293,12 +301,33 @@ fi
 
 **CLI**
 
+輸出是很長的 YAML（每條 binding 都會列出，約 300 行），先存到暫存檔再摘出重點：
+
 ```bash
+PT_OUT=$(mktemp)
 gcloud policy-intelligence troubleshoot-policy iam \
   "//run.googleapis.com/projects/${PROJECT_ID}/locations/${REGION}/services/hello-test" \
   --principal-email="$INVOKER_EMAIL" \
-  --permission=run.routes.invoke
+  --permission=run.routes.invoke > "$PT_OUT"
+
+# 整體結果：預期 ALLOW_ACCESS_STATE_GRANTED
+grep -m1 '^  allowAccessState:' "$PT_OUT"
+
+# 哪些角色授予了權限：預期看到 roles/run.invoker（若是 Owner 也會看到 roles/owner）
+awk '/^    - allowAccessState:/{s=$3} /^      role:/{if(s=="ALLOW_ACCESS_STATE_GRANTED")print "GRANTED by " $2}' "$PT_OUT"
 ```
+
+預期輸出：
+
+```
+  allowAccessState: ALLOW_ACCESS_STATE_GRANTED
+GRANTED by roles/owner
+GRANTED by roles/run.invoker
+```
+
+> 想看完整內容可以 `less "$PT_OUT"`。結構是：最上層 `allowPolicyExplanation.allowAccessState` 是整體結果；
+> `explainedPolicies` 逐一列出 service 層級與 project 層級的 policy；每條 binding 底下的
+> `allowAccessState` 為 `ALLOW_ACCESS_STATE_GRANTED`，就代表這條 binding（`role` 欄位）授予了權限。
 
 **Console**：**IAM & Admin → Policy Troubleshooter**，填入：
 
@@ -315,7 +344,13 @@ gcloud policy-intelligence troubleshoot-policy iam \
 
 ```bash
 gcloud run services delete hello-test --region "$REGION" --project "$PROJECT_ID" --quiet
+# Policy Troubleshooter 的暫存輸出檔
+if [ -n "$PT_OUT" ]; then
+  rm -f "$PT_OUT"
+fi
 ```
+
+> Policy Troubleshooter API 的關閉放在[清除](#清除)段落，會依標記檔判斷是否要關。
 
 ## 清除
 
@@ -328,6 +363,11 @@ gcloud run services delete hello-test --region "$REGION" --project "$PROJECT_ID"
 ```bash
 # 1. 臨時服務（若驗證第 3 層時沒刪）
 gcloud run services delete hello-test --region "$REGION" --project "$PROJECT_ID" --quiet
+
+# 1-1. Policy Troubleshooter 的暫存輸出檔（換了 terminal 則 $PT_OUT 為空，不做任何事）
+if [ -n "$PT_OUT" ]; then
+  rm -f "$PT_OUT"
+fi
 
 # 2. Policy Troubleshooter API：只有本 Lab 啟用的（有標記檔）才關閉
 if [ -f .pt_enabled_by_lab ]; then
