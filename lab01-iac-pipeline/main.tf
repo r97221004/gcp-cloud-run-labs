@@ -22,3 +22,16 @@ resource "google_service_account" "cloud_run" {
   # Creating a service account needs the IAM API to be enabled first
   depends_on = [google_project_service.apis]
 }
+
+# c. Let a personal user account invoke Cloud Run services (project-wide, no service exists yet)
+resource "google_project_iam_member" "user_run_invoker" {
+  project = var.project_id
+  role    = "roles/run.invoker"
+
+  # The "user:" prefix is added here, so the invoker_user_email validation in variables.tf rejects ":";
+  # if you change this to take a full member (e.g. group:...), update that validation too
+  member = "user:${var.invoker_user_email}"
+
+  # Reading/writing the project IAM policy needs the Cloud Resource Manager API enabled first
+  depends_on = [google_project_service.apis]
+}

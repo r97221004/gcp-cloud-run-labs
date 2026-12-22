@@ -123,6 +123,14 @@ cp terraform.tfvars.example terraform.tfvars
 > 目前還沒有 Cloud Run service，所以綁在 project 層級；
 > 之後有 service 時，可改用 `google_cloud_run_v2_service_iam_member` 縮小到單一 service。
 
+- 使用 `google_project_iam_member`（只**新增一個** member），不要用 `google_project_iam_binding` 或
+  `google_project_iam_policy`：後兩者是「整份覆蓋」，會把 Terraform 以外加的成員或角色移除。
+- 需 `depends_on` API 啟用完成：讀寫 project IAM policy 要透過 `cloudresourcemanager.googleapis.com`。
+
+> **API 剛啟用時的延遲**：API 第一次從關閉變成啟用後，可能要等一段時間呼叫才會成功。
+> 若第一次 `terraform apply` 出現 `... API has not been used in project ... or it is disabled` 的 403，
+> 等一兩分鐘再執行一次 `terraform apply` 即可。
+
 ### Step 6 — Outputs (`outputs.tf`)
 
 輸出以下值，方便確認結果，驗證指令與後續 lab 也直接引用，不寫死：
