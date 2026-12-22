@@ -37,10 +37,14 @@ variable "apis" {
   description = "Google APIs to enable"
   type        = list(string)
   default = [
+    # Required by the lab
     "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "cloudbuild.googleapis.com",
     "iam.googleapis.com",
+    # Added: google_project_iam_member (Step 5) reads/writes the project IAM policy through this API,
+    # and with an ADC quota project the API must be enabled in this project
+    "cloudresourcemanager.googleapis.com",
   ]
 
   validation {

@@ -10,12 +10,16 @@
 | b | 建立 Cloud Run 要綁定的 service account | `google_service_account` |
 | c | 給個人 user account 呼叫 Cloud Run 的 IAM 權限 | `google_project_iam_member` |
 
-需要啟用的 API（預設四個）：
+需要啟用的 API（題目預設四個，另加一個）：
 
 1. `run.googleapis.com`
 2. `artifactregistry.googleapis.com`
 3. `cloudbuild.googleapis.com`
 4. `iam.googleapis.com`
+5. `cloudresourcemanager.googleapis.com`（額外加的）
+
+> 第 5 個不在題目清單內：需求 c 的 `google_project_iam_member` 要透過 Cloud Resource Manager API
+> 讀寫 project 的 IAM policy；ADC 設了 quota project 後，這個 API 必須在本 project 啟用，否則 apply 會失敗。
 
 ## 前置準備
 
@@ -31,6 +35,14 @@
 
   > 用個人帳號的 ADC 跑 Terraform 時，`serviceusage.googleapis.com` 等 API 需要 quota project，
   > 沒設定的話啟用 API 時可能報錯 `... API requires a quota project ...`。
+
+- project 必須已啟用 `serviceusage.googleapis.com`：Terraform 透過它來啟用其他 API，無法用它啟用它自己。
+  大多數 project 預設已啟用，可用以下指令確認（沒啟用就先手動啟用）：
+
+  ```bash
+  gcloud services list --enabled --filter="config.name=serviceusage.googleapis.com"
+  # gcloud services enable serviceusage.googleapis.com
+  ```
 
 - 執行者需要的權限（Owner 已全部包含）：
 
@@ -84,7 +96,7 @@ lab01-iac-pipeline/
 | `project_id` | dev 環境的 GCP project ID | （必填） | 6–30 字元，小寫字母／數字／連字號，字母開頭、不以連字號結尾 |
 | `region` | 預設 region | `asia-east1` | 格式需像 GCP region，如 `asia-east1`（寬鬆檢查，不驗證 region 是否真的存在） |
 | `env` | 環境名稱，用於資源命名 | `dev` | 1–17 個小寫字母或數字，字母開頭（SA ID 上限 30 字元，扣掉 `cloud-run-` 與 `-sa`） |
-| `apis` | 要啟用的 API 清單 | 上面四個 | 不可為空、不可重複，每項需以 `.googleapis.com` 結尾 |
+| `apis` | 要啟用的 API 清單 | 上面五個 | 不可為空、不可重複，每項需以 `.googleapis.com` 結尾 |
 | `invoker_user_email` | 可呼叫 Cloud Run 的個人帳號 | （必填） | email 格式，不含 `user:` 前綴，不可是 SA email（`*.gserviceaccount.com`） |
 
 > 變數加了 `validation`，填錯時 `terraform plan` 就會擋下，不必等到呼叫 GCP API 才失敗。
@@ -159,12 +171,13 @@ terraform output        # 確認輸出值正確
 ```
 
 `terraform state list` 預期資源數 = **`apis` 數量 + 2**（SA 1 個 + IAM binding 1 個）。
-以預設 4 個 API 為例共 6 個：
+以預設 5 個 API 為例共 7 個：
 
 ```
 google_project_iam_member.user_run_invoker
 google_project_service.apis["artifactregistry.googleapis.com"]
 google_project_service.apis["cloudbuild.googleapis.com"]
+google_project_service.apis["cloudresourcemanager.googleapis.com"]
 google_project_service.apis["iam.googleapis.com"]
 google_project_service.apis["run.googleapis.com"]
 google_service_account.cloud_run
@@ -207,7 +220,7 @@ gcloud projects get-iam-policy "$PROJECT_ID" \
 
 | 需求 | 路徑 | 確認重點 |
 |------|------|----------|
-| a | **APIs & Services → Enabled APIs & services** | 列表中有 Cloud Run Admin API、Artifact Registry API、Cloud Build API、Identity and Access Management (IAM) API |
+| a | **APIs & Services → Enabled APIs & services** | 列表中有 Cloud Run Admin API、Artifact Registry API、Cloud Build API、Identity and Access Management (IAM) API、Cloud Resource Manager API |
 | b | **IAM & Admin → Service Accounts** | 有 `cloud-run-<env>-sa@<PROJECT_ID>.iam.gserviceaccount.com`（即 `$SA_EMAIL`），狀態為 Enabled |
 | c | **IAM & Admin → IAM** | 用個人 email 篩選，角色欄有 **Cloud Run Invoker** |
 | 最小權限 | **IAM & Admin → IAM** | 用 SA email 篩選，應查無結果（SA 沒有任何 project 層級角色） |
