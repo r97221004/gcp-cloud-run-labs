@@ -8,3 +8,17 @@ resource "google_project_service" "apis" {
   # Keep the API enabled on `terraform destroy`: other resources in the project may still depend on it
   disable_on_destroy = false
 }
+
+# b. Service account that Cloud Run services run as (runtime identity)
+resource "google_service_account" "cloud_run" {
+  project = var.project_id
+
+  # The env length limit in variables.tf is derived from this prefix/suffix (SA ID max 30 chars);
+  # if you change "cloud-run-" or "-sa", update the env validation too
+  account_id   = "cloud-run-${var.env}-sa"
+  display_name = "Cloud Run runtime SA (${var.env})"
+  description  = "Runtime identity for Cloud Run services in ${var.env}. Managed by Terraform (lab01)."
+
+  # Creating a service account needs the IAM API to be enabled first
+  depends_on = [google_project_service.apis]
+}
